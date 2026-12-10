@@ -1,6 +1,6 @@
 # Testing the migration work
 
-How to run and check the Parso side from Windows PowerShell on the machine that has the hardware. Companion to `CLAUDE.md` (facts) and `MIGRATION_PLAN.md` (tasks). Nothing can be compiled or run in the cloud environment, so every check here is done by the user, and the results go into the decision log of the plan.
+How to run and check the Parso side from Windows PowerShell on the machine that has the hardware. Companion to `CLAUDE.md` (facts) and `MIGRATION_PLAN.md` (tasks). The checks here need the hardware, so the user runs them, and the results go into the decision log of the plan. What can be checked without hardware is built and run in the cloud environment instead (`CLAUDE.md`, Build, run, test).
 
 ## 1. What you need
 
