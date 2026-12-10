@@ -124,7 +124,14 @@ namespace AA.Pango.ServiceLayer.Controllers
         public volatile string TextToShowOnUI = null;
         public volatile int TimeInSecsToShowOnUI = 0;
         public volatile bool TextRequireUserResponse = false;
-        public volatile bool PrintReceipt = false;
+        /// <summary>Normalmente el recibo solo se imprime si el cliente toca el boton
+        /// "imprimir" en la pantalla. Durante la certificacion eso estorba: hay que imprimir
+        /// siempre, en las 39 transacciones, y un toque olvidado deja una prueba sin papel.
+        /// Con AutoPrintReceipt en true se imprime sin preguntar.</summary>
+        public static readonly bool AutoPrintReceipt =
+            bool.Parse(ConfigurationManager.AppSettings["AutoPrintReceipt"] ?? "false");
+
+        public volatile bool PrintReceipt = AutoPrintReceipt;
         public volatile bool IsPaymentTransactionInProgress = false;
         public DateTime? LastPaymentApiEventDate = null;
         public volatile bool IsVehiclePresent = false;
@@ -267,6 +274,17 @@ namespace AA.Pango.ServiceLayer.Controllers
                         }
                     }
                 }
+                else if (ConfigurationManager.AppSettings["PaymentProcessor"].Equals("Verizon"))
+                {
+                    if (_paymentProcessorService == null)
+                    {
+                        var validator = ConfigurationManager.AppSettings["PaymentProcessorService-Verizon"];
+                        if (!string.IsNullOrEmpty(validator))
+                        {
+                            _paymentProcessorService = (PaymentManagerAbstract)Activator.CreateInstance(Type.GetType(validator));
+                        }
+                    }
+                }
                 else
                 {
                     if (_paymentProcessorService == null)
@@ -296,6 +314,14 @@ namespace AA.Pango.ServiceLayer.Controllers
                 {
                     comPortParam = ConfigurationManager.AppSettings["PaymentProcessor-AMP-ComPort"];
                     baudsParam = ConfigurationManager.AppSettings["PaymentProcessor-AMP-Bauds"];
+                }
+                else if (ConfigurationManager.AppSettings["PaymentProcessor"].Equals("Verizon"))
+                {
+                    // Verizon/ECR talks over IP (host:port from its own AppSettings), not a serial
+                    // COM port. GeneratePaymentRequest still requires numeric values, but
+                    // VerizonPaymentManager ignores ComPort/Bauds entirely.
+                    comPortParam = "0";
+                    baudsParam = "0";
                 }
 
                 TerminalState = TerminalState.PaymentInProgress;
@@ -345,6 +371,7 @@ namespace AA.Pango.ServiceLayer.Controllers
                             ComPort = int.Parse(comPortParam),
                             Bauds = int.Parse(baudsParam),
                             TimeoutInSeconds = paymentAttempt.ShowTime.HasValue ? paymentAttempt.ShowTime.Value : 0,
+                            ReferenceMode = paymentAttempt.ReferenceMode,
                         }
                     );
                     TerminalState = TerminalState.PaymentInProgress;
@@ -478,11 +505,34 @@ namespace AA.Pango.ServiceLayer.Controllers
                 Thread.Sleep(printReceiptTimeout);
                 if (PrintReceipt)
                 {
-                    PrintInvoice(payment);
+                    // Whether a provider composes its own receipt, and whether this particular
+                    // transaction gets one, are the provider's business - it answers both in
+                    // the response. This used to name Verizon and test its card types here, in
+                    // code shared with AMP and GlobalCom.
+                    if (paymentResult.PrintProviderReceipts.HasValue)
+                    {
+                        if (paymentResult.PrintProviderReceipts.Value && paymentResult.ReceiptTexts != null)
+                        {
+                            // One print job per copy, so the printer cuts between them instead
+                            // of running both onto a single strip of paper.
+                            foreach (var receiptText in paymentResult.ReceiptTexts)
+                            {
+                                PrintProviderReceipt(payment, receiptText);
+                            }
+                        }
+                        else
+                        {
+                            _log.Debug("The payment provider asked for no receipt on this transaction.");
+                        }
+                    }
+                    else
+                    {
+                        PrintInvoice(payment);
+                    }
                     PangoService.TapForReceipt(new TapForReceiptRequest { installationID = this.Terminal.InstallationId, terminalId = this.Terminal.TerminalNumber });
                 }
 
-                PrintReceipt = false;
+                PrintReceipt = AutoPrintReceipt;
             }
 
             var result = PangoService.PostChargePlateResult(new ApiDtos.ChargePlateResultRequest
@@ -704,6 +754,173 @@ namespace AA.Pango.ServiceLayer.Controllers
             {
                 _log.Error("Cannot print invoice", ex);
             }
+        }
+
+        /// <summary>
+        ///  Prints a receipt a payment provider composed itself, on the narrow thermal roll:
+        ///  the text arrives finished and is printed verbatim, with the same business logo and
+        ///  Pango QR that PrintInvoice adds. Nothing here knows which provider produced it or
+        ///  what any of the lines mean.
+        ///
+        ///  Kept fully separate from PrintInvoice (used by AMP/GlobalCom), which still builds
+        ///  its own receipt from the Payment, so neither of those providers is affected.
+        /// </summary>
+        private void PrintProviderReceipt(Payment transaction, string receiptText)
+        {
+            if (transaction == null || string.IsNullOrEmpty(receiptText))
+            {
+                _log.Warn("No provider receipt can be printed, argument is null or empty.");
+                return;
+            }
+
+            try
+            {
+                _log.Debug("Printing the receipt the payment provider composed...");
+
+                var fontName = ConfigurationManager.AppSettings["ReceiptPR-FontName"];
+                if (string.IsNullOrEmpty(fontName)) fontName = "Consolas";
+                var fontSize = ParseIntOrDefault(ConfigurationManager.AppSettings["ReceiptPR-FontSize"], 7);
+                var lineWidthChars = ParseIntOrDefault(ConfigurationManager.AppSettings["ReceiptPR-LineWidthChars"], 32);
+                var paperWidthMm = ParseIntOrDefault(ConfigurationManager.AppSettings["ReceiptPR-PaperWidthMm"], 58);
+
+                // Reuses the same QR settings PrintInvoice already uses (QrPrint,
+                // TicketQrText/TicketQrLogo, QrLogoWidth/Height) - the Pango-app QR code is the
+                // same regardless of which payment provider processed the sale.
+                //
+                // The business logo is deliberately NOT printed here, with no setting to turn it
+                // back on. The receipts Evertec certified carry no logo, so printing one would
+                // make production differ from what was approved. PrintInvoice (AMP/GlobalCom)
+                // keeps its own logo behaviour untouched.
+                Bitmap qrBitmap = null;
+                var printQr = bool.Parse(ConfigurationManager.AppSettings["QrPrint"] ?? "false");
+                if (printQr)
+                {
+                    var qrCodeWidth = int.Parse(ConfigurationManager.AppSettings["QrLogoWidth"] ?? "150");
+                    var qrCodeHeight = int.Parse(ConfigurationManager.AppSettings["QrLogoHeight"] ?? "150");
+
+                    BarcodeWriter barcodeWriter = new BarcodeWriter();
+                    EncodingOptions encodingOptions = new EncodingOptions()
+                    {
+                        Width = qrCodeWidth,
+                        Height = qrCodeHeight,
+                        Margin = 0,
+                        PureBarcode = false
+                    };
+                    encodingOptions.Hints.Add(EncodeHintType.ERROR_CORRECTION, ErrorCorrectionLevel.H);
+                    barcodeWriter.Renderer = new BitmapRenderer();
+                    barcodeWriter.Options = encodingOptions;
+                    barcodeWriter.Format = BarcodeFormat.QR_CODE;
+                    qrBitmap = barcodeWriter.Write(TicketQrText);
+
+                    if (!string.IsNullOrEmpty(TicketQrLogo))
+                    {
+                        // Same GDI handles as in PrintInvoice above, released the same way.
+                        using (var g = Graphics.FromImage(qrBitmap))
+                        using (var logo = new Bitmap(TicketQrLogo))
+                        {
+                            g.DrawImage(logo, new Point((qrBitmap.Width - logo.Width) / 2, (qrBitmap.Height - logo.Height) / 2));
+                        }
+                    }
+                }
+
+                using (var printDocument = new PrintDocument())
+                using (var font = new Font(fontName, fontSize, FontStyle.Regular, GraphicsUnit.Point))
+                using (qrBitmap)
+                {
+                    // 58mm/80mm thermal rolls are far narrower than a letter/A4 page - fix the
+                    // page size to the configured paper width (matching an already-defined
+                    // driver size when there is one close enough AND tall enough, else creating
+                    // a custom one). A width-only match let a driver-declared short "label" size
+                    // win over a tall "continuous roll" size, silently clipping the tail of the
+                    // print job (this is what caused Evertec's certification feedback that the
+                    // Control Number/Cardholder Agreement text were missing from some printed
+                    // receipts, even though the text was always correctly present in code).
+                    var widthHundredths = (int)(paperWidthMm / 25.4 * 100);
+                    const int MinHeightHundredths = 1500; // 15in - de sobra para cualquier recibo de este formato
+                    PaperSize matchingSize = null;
+                    foreach (PaperSize ps in printDocument.PrinterSettings.PaperSizes)
+                    {
+                        if (Math.Abs(ps.Width - widthHundredths) <= 20 && ps.Height >= MinHeightHundredths)
+                        {
+                            matchingSize = ps;
+                            break;
+                        }
+                    }
+                    printDocument.DefaultPageSettings.PaperSize = matchingSize ?? new PaperSize("Recibo", widthHundredths, 2000);
+                    printDocument.DefaultPageSettings.Margins = new Margins(0, 0, 0, 0);
+
+                    // Printed verbatim: the provider already decided every line.
+                    var fullText = receiptText;
+
+                    printDocument.PrintPage += (sender, e) =>
+                    {
+                        float y = 2f;
+
+                        foreach (var rawLine in fullText.Replace("\r\n", "\n").Split('\n'))
+                        {
+                            foreach (var line in WrapLine(rawLine, lineWidthChars))
+                            {
+                                e.Graphics.DrawString(line, font, Brushes.Black, 2f, y);
+                                y += font.GetHeight(e.Graphics);
+                            }
+                        }
+
+                        if (qrBitmap != null)
+                        {
+                            y += 5f;
+                            e.Graphics.DrawImage(qrBitmap, 2f, y, qrBitmap.Width, qrBitmap.Height);
+                        }
+                    };
+
+                    try
+                    {
+                        printDocument.Print();
+                    }
+                    catch (InvalidPrinterException ipe)
+                    {
+                        _log.Error("PRINTER ERROR", ipe);
+                    }
+                    catch (Exception e)
+                    {
+                        _log.Error(e);
+                    }
+                }
+
+                _log.DebugFormat("Provider receipt for invoice #{0} printed successfully.", transaction.InvoiceConsecutive);
+            }
+            catch (Exception ex)
+            {
+                _log.Error("Cannot print the provider receipt", ex);
+            }
+        }
+
+        /// <summary>Splits a line into chunks no longer than maxChars, breaking on spaces when possible - a safety net for a paper width narrower than a line was written for (e.g. 58mm thermal rolls).</summary>
+        private static IEnumerable<string> WrapLine(string line, int maxChars)
+        {
+            if (maxChars <= 0 || line.Length <= maxChars)
+            {
+                yield return line;
+                yield break;
+            }
+
+            var remaining = line;
+            while (remaining.Length > maxChars)
+            {
+                var breakAt = remaining.LastIndexOf(' ', Math.Min(maxChars, remaining.Length - 1));
+                if (breakAt <= 0)
+                {
+                    breakAt = maxChars;
+                }
+                yield return remaining.Substring(0, breakAt);
+                remaining = remaining.Substring(breakAt).TrimStart(' ');
+            }
+            yield return remaining;
+        }
+
+        private static int ParseIntOrDefault(string value, int defaultValue)
+        {
+            int parsed;
+            return int.TryParse(value, out parsed) ? parsed : defaultValue;
         }
 
         private string[] GetInvoiceHeader()
