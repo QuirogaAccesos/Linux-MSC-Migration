@@ -112,6 +112,7 @@ namespace AA.Pango.ServiceLayer.Controllers
 
         public static readonly bool UseFakePos = bool.Parse(ConfigurationManager.AppSettings["UseFakePos"] ?? "false");
         private static int PaymentRetryTimeout = int.Parse(System.Configuration.ConfigurationManager.AppSettings["PaymentRetryTimeout"] ?? "60000");
+        private DateTime lastPaymentRecovery = DateTime.MinValue;
 
         #endregion
 
@@ -364,6 +365,12 @@ namespace AA.Pango.ServiceLayer.Controllers
                         Thread.Sleep(1500);
                     }
 
+                    if (ConfigurationManager.AppSettings["PaymentProcessor"].Equals("LinuxController") && string.IsNullOrEmpty(paymentAttempt.ClientTransactionId))
+                    {
+                        paymentAttempt.ClientTransactionId = DateTime.Now.ToString("yyMMddHHmmss");
+                        PaymentService.UpsertPaymentAttempt(paymentAttempt);
+                    }
+
                     paymentResult = PaymentProcessorService.ProcessPayment(
                         new GeneratePaymentRequest
                         {
@@ -372,6 +379,7 @@ namespace AA.Pango.ServiceLayer.Controllers
                             Bauds = int.Parse(baudsParam),
                             TimeoutInSeconds = paymentAttempt.ShowTime.HasValue ? paymentAttempt.ShowTime.Value : 0,
                             ReferenceMode = paymentAttempt.ReferenceMode,
+                            ClientTransactionId = paymentAttempt.ClientTransactionId,
                         }
                     );
                     TerminalState = TerminalState.PaymentInProgress;
@@ -379,6 +387,14 @@ namespace AA.Pango.ServiceLayer.Controllers
 
                 if (paymentResult != null)
                 {
+                    //sin resultado del controlador, la venta se consulta despues con el mismo ClientTransactionId
+                    bool outcomeUnknown = !string.IsNullOrEmpty(paymentAttempt.ClientTransactionId) && paymentResult.TransactionStatus == (int)ProcessPaymentStatus.Undefined;
+                    if (!string.IsNullOrEmpty(paymentAttempt.ClientTransactionId) && !outcomeUnknown)
+                    {
+                        paymentAttempt.ClientTransactionId = null;
+                        PaymentService.UpsertPaymentAttempt(paymentAttempt);
+                    }
+
                     if (paymentResult?.TransactionApproved == true)
                     {
                         _log.Debug("Payment was captured");
@@ -422,7 +438,10 @@ namespace AA.Pango.ServiceLayer.Controllers
                     //}
 
                     LastPaymentApiEventDate = DateTime.Now;
-                    ProcessPaymentToApi(paymentAttempt.Plate, paymentAttempt.Phone, amount, paymentAttempt.TransientId, paymentResult);
+                    if (outcomeUnknown)
+                        _log.Error("PAYMENT OUTCOME UNKNOWN, ClientTransactionId " + paymentAttempt.ClientTransactionId + " will be queried again");
+                    else
+                        ProcessPaymentToApi(paymentAttempt.Plate, paymentAttempt.Phone, amount, paymentAttempt.TransientId, paymentResult);
 
                     if (ConfigurationManager.AppSettings["PaymentProcessor"] == "GlobalCom" && paymentResult.Data != null && paymentResult.Data.ContainsKey("Err code") && paymentResult.Data["Err code"].Trim() == "-002")
                     {
@@ -462,6 +481,41 @@ namespace AA.Pango.ServiceLayer.Controllers
             }catch (Exception ex)
             {
                 _log.Error("GLOBALCOM 002:" + ex);
+            }
+        }
+
+        private void RecoverLinuxControllerPayments()
+        {
+            if (ConfigurationManager.AppSettings["PaymentProcessor"] != "LinuxController" || (DateTime.Now - lastPaymentRecovery).TotalMilliseconds < PaymentRetryTimeout)
+                return;
+
+            lastPaymentRecovery = DateTime.Now;
+
+            var linuxControllerPayments = PaymentProcessorService as LinuxControllerPaymentManager;
+            if (linuxControllerPayments == null)
+                return;
+
+            foreach (var paymentAttempt in PaymentService.GetPaymentAttemptsToRecover(this.Terminal.TerminalNumber))
+            {
+                _log.Info("Recovering payment " + paymentAttempt._id + " - ClientTransactionId: " + paymentAttempt.ClientTransactionId);
+
+                var paymentResult = linuxControllerPayments.QueryPayment(paymentAttempt.ClientTransactionId);
+                if (paymentResult == null)
+                    continue;
+
+                if (paymentResult.TransactionStatus == (int)ProcessPaymentStatus.Undefined)
+                {
+                    _log.Error("PAYMENT OUTCOME UNKNOWN! ClientTransactionId " + paymentAttempt.ClientTransactionId + " - " + paymentResult.ErrorMessage);
+                    Utils.sendMail("PAYMENT OUTCOME UNKNOWN", "LG1 terminal " + this.Terminal.TerminalNumber + ", the payment of " + paymentAttempt.AmountToCharge.ToString("N2") + " (ClientTransactionId " + paymentAttempt.ClientTransactionId + ", plate " + paymentAttempt.Plate + ") was interrupted. Check the card terminal batch.");
+                }
+
+                _log.Info("Recovered payment " + paymentAttempt.ClientTransactionId + " - Approved: " + paymentResult.TransactionApproved);
+
+                paymentAttempt.Processed = true;
+                paymentAttempt.ClientTransactionId = null;
+                PaymentService.UpsertPaymentAttempt(paymentAttempt);
+
+                ProcessPaymentToApi(paymentAttempt.Plate, paymentAttempt.Phone, paymentAttempt.AmountToCharge, paymentAttempt.TransientId, paymentResult);
             }
         }
 
@@ -2160,6 +2214,9 @@ namespace AA.Pango.ServiceLayer.Controllers
                     {
                         try
                         {
+                            if (!UseFakePos)
+                                RecoverLinuxControllerPayments();
+
                             var unprocessedPayments = PaymentService.GetPendingPaymentAttemptsWithinTime(this.Terminal.TerminalNumber);
 
                             if (unprocessedPayments?.Any() == true)

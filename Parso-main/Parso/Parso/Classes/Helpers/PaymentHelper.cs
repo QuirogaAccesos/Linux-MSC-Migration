@@ -34,13 +34,18 @@ namespace Parso.Classes.Helpers
             try
             {
                 // Parse JSON command
-                _json = JObject.Parse(command);
-                _operationProperty = _json.Properties().First();
+                JObject json = JObject.Parse(command);
+                JProperty operationProperty = json.Properties().First();
 
                 // Check if this is a cancellation command
-                if (_operationProperty.Name == "3")
+                if (operationProperty.Name == "3" && operationProperty.Value is JObject operationData)
                 {
-                    var operationData = (JObject)_operationProperty.Value;
+                    // Result of an earlier payment, for a client that lost the reply
+                    string? queryId = operationData["queryPayment"]?.Value<string>();
+                    if (queryId != null)
+                    {
+                        return PaymentResultStore.Instance.Query(queryId);
+                    }
 
                     // Check for cancellation command specifically
                     if (operationData["cancelPayment"] != null && operationData["cancelPayment"].Value<int>() == 1)
@@ -54,7 +59,34 @@ namespace Parso.Classes.Helpers
                         return JsonConvert.SerializeObject(new Response(true, 200, true, "SUCCESS: CANCELLATION REQUEST SENT"), Formatting.None);
                     }
                     // If it's not a cancellation, proceed with normal payment flow
+                    string? clientTransactionId = operationData["clientTransactionID"]?.Value<string>();
+                    if (!string.IsNullOrWhiteSpace(clientTransactionId) && _projectConstants.CARD_PAYMENT_CARD_READER_TYPE != 0)
+                    {
+                        int amountInPennies = operationData["amountInPennies"]?.Value<int>() ?? 0;
+                        return PaymentResultStore.Instance.Run(clientTransactionId, amountInPennies, () => ProcessCardPayment(json, operationProperty));
+                    }
                 }
+
+                return ProcessCardPayment(json, operationProperty);
+            }
+            catch (JsonException ex)
+            {
+                Log.Error(ex.Message);
+                return JsonConvert.SerializeObject(new Response(false, 400, false, $"ERROR: INVALID JSON FORMAT - {ex.Message}"), Formatting.None);
+            }
+            catch (Exception ex)
+            {
+                Log.Error(ex.Message);
+                return JsonConvert.SerializeObject(new Response(false, 500, false, $"FATAL ERROR: EXCEPTION ENCOUNTERED - {ex.Message}"), Formatting.None);
+            }
+        }
+
+        private string ProcessCardPayment(JObject json, JProperty operationProperty)
+        {
+            try
+            {
+                _json = json;
+                _operationProperty = operationProperty;
 
                 switch (_projectConstants.CARD_PAYMENT_CARD_READER_TYPE)
                 {

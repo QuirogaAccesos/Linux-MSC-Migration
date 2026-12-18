@@ -91,6 +91,9 @@ internal class Program
             _projectConstants.CARD_PAYMENT_INCLUDE_RP_LOG = config["AppSettings:CardReader:IncludeRPlog"] == "TRUE";
             _projectConstants.CARD_PAYMENT_SEND_RP_CARD_INSERTED_NOTIFICATION = config["AppSettings:CardReader:SendRPCardInsertedNotification"] == "TRUE";
             _projectConstants.CARD_PAYMENT_RP_CARD_INSERTED_MESSAGE = config["AppSettings:CardReader:RPCardInsertedMessage"];
+            string resultsFile = ReadString(config, "AppSettings:CardReader:ResultsFile", "payment-results.json");
+            _projectConstants.CARD_PAYMENT_RESULTS_FILE = Path.IsPathRooted(resultsFile) ? resultsFile : Path.Combine(basePath, resultsFile);
+            _projectConstants.CARD_PAYMENT_RESULTS_DAYS = ReadInt(config, "AppSettings:CardReader:ResultsDays", 7);
 
             //Verizon (Evertec ECR) terminal, CardReaderType 2
             _projectConstants.CARD_PAYMENT_VERIZON_HOST = config["AppSettings:CardReader:Verizon:Host"]?.Trim() ?? "";
@@ -187,6 +190,12 @@ internal class Program
             {
                 Log.Error($"CRITICAL ERROR - AUTOMATIC TIME SET COULD NOT BE COMPLETE: {ex.Message}");
             }
+        }
+
+        // Reports payments that a restart interrupted
+        if (!_projectConstants.ENABLE_PAYMENT_TEST)
+        {
+            _ = PaymentResultStore.Instance;
         }
 
         if (_projectConstants.CARD_PAYMENT_CARD_READER_TYPE == 2 && !_projectConstants.ENABLE_PAYMENT_TEST)

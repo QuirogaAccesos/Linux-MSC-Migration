@@ -70,6 +70,17 @@ namespace AA.Pango.ServiceLayer
             }
         }
 
+        public static IEnumerable<PaymentAttempt> GetPaymentAttemptsToRecover(string terminalId)
+        {
+            using (var db = new LiteDatabase(_connectionString))
+            {
+                var attemptsDb = db.GetCollection<PaymentAttempt>("paymentAttempts");
+
+                return attemptsDb.Find(x => !x.Processed && x.TerminalId == terminalId).ToList().
+                    Where(x => !string.IsNullOrEmpty(x.ClientTransactionId) && (DateTime.Now - x.Date.Value).TotalMilliseconds >= PaymentRetryTimeout).OrderBy(x => x.Date);
+            }
+        }
+
         /// <summary>
         /// 
         /// </summary>
