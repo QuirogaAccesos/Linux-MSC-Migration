@@ -754,6 +754,8 @@ namespace AA.Pango.App
                     var convFeePct = paymentData.paramList.FirstOrDefault(x => x.param_name == "convFeePercent")?.param_value ?? "";
                     var showTime = int.Parse(paymentData.paramList.FirstOrDefault(x => x.param_name == "showTime")?.param_value ?? "40");
                     var priceDetail = paymentData.paramList.FirstOrDefault(x => x.param_name == "priceDetail")?.param_value ?? "";
+                    // Solo lo manda la interfaz de pruebas de la certificacion; en produccion no viene.
+                    var referenceMode = paymentData.paramList.FirstOrDefault(x => x.param_name == "verizonReference")?.param_value ?? "";
 
                     PaymentService.UpsertPaymentAttempt(new Model.PaymentAttempt
                     {
@@ -772,7 +774,8 @@ namespace AA.Pango.App
                         ShowTime = showTime,
                         TransactionFee = convFee,
                         TransactionPercentage = convFeePct,
-                        PriceDetail = priceDetail
+                        PriceDetail = priceDetail,
+                        ReferenceMode = referenceMode
                     });
                 }
                 else
@@ -802,6 +805,8 @@ namespace AA.Pango.App
                     var convFeePct = paymentData.paramList.FirstOrDefault(x => x.param_name == "convFeePercent")?.param_value ?? "";
                     var showTime = int.Parse(paymentData.paramList.FirstOrDefault(x => x.param_name == "showTime")?.param_value ?? "40");
                     var priceDetail = paymentData.paramList.FirstOrDefault(x => x.param_name == "priceDetail")?.param_value ?? "";
+                    // Solo lo manda la interfaz de pruebas de la certificacion; en produccion no viene.
+                    var referenceMode = paymentData.paramList.FirstOrDefault(x => x.param_name == "verizonReference")?.param_value ?? "";
 
                     PaymentService.UpsertPaymentAttempt(new Model.PaymentAttempt
                     {
@@ -819,7 +824,8 @@ namespace AA.Pango.App
                         ShowTime = showTime,
                         TransactionFee = convFee,
                         TransactionPercentage = convFeePct,
-                        PriceDetail = priceDetail
+                        PriceDetail = priceDetail,
+                        ReferenceMode = referenceMode
                     });
                 }
                 else
