@@ -31,7 +31,7 @@ namespace AA.LinuxController
         public override GeneratePaymentResponse ProcessPayment(GeneratePaymentRequest request)
         {
             int amountInPennies = Convert.ToInt32(request.Amount * 100);
-            string clientTransactionId = DateTime.Now.ToString("yyMMddHHmmss");
+            string clientTransactionId = string.IsNullOrEmpty(request.ClientTransactionId) ? DateTime.Now.ToString("yyMMddHHmmss") : request.ClientTransactionId;
 
             log.Debug("Transaction Type: Sale for " + ((decimal)amountInPennies / 100).ToString("N2") + " - ClientTransactionId: " + clientTransactionId);
 
@@ -56,7 +56,14 @@ namespace AA.LinuxController
                     if (!cardInserted)
                         CancelPayment();
 
-                    return ErrorResponse(clientTransactionId, "NO RESPONSE FROM LINUX CONTROLLER", "");
+                    //se perdio la respuesta, se pregunta por el resultado de la venta
+                    GeneratePaymentResponse queryResult = QueryPayment(clientTransactionId);
+                    if (queryResult != null)
+                        return queryResult;
+
+                    var unknown = ErrorResponse(clientTransactionId, "NO RESPONSE FROM LINUX CONTROLLER", "");
+                    unknown.TransactionStatus = (int)ProcessPaymentStatus.Undefined;
+                    return unknown;
                 }
 
                 return MapResponse(response, clientTransactionId);
@@ -70,6 +77,30 @@ namespace AA.LinuxController
             {
                 CurrentReaderStatus = CurrentReaderStatus.Idle;
             }
+        }
+
+        public GeneratePaymentResponse QueryPayment(string clientTransactionId)
+        {
+            var queryRequest = new JObject(new JProperty("3", new JObject(new JProperty("queryPayment", clientTransactionId))));
+
+            LinuxControllerResponse response;
+            using (var queryClient = new LinuxControllerClient())
+            {
+                response = queryClient.Send(queryRequest.ToString(Formatting.None), maxPurchaseTimeout * 1000);
+            }
+
+            if (response == null)
+            {
+                log.Error("NO RESPONSE FROM LINUX CONTROLLER TO PAYMENT QUERY " + clientTransactionId);
+                return null;
+            }
+
+            log.Info("Payment query " + clientTransactionId + ": " + response.Message);
+
+            if (response.HTTPStatus == 404)
+                return ErrorResponse(clientTransactionId, "NO RESPONSE FROM LINUX CONTROLLER", "");
+
+            return MapResponse(response, clientTransactionId);
         }
 
         private GeneratePaymentResponse MapResponse(LinuxControllerResponse response, string clientTransactionId)
@@ -90,7 +121,12 @@ namespace AA.LinuxController
             log.Debug("Payment response: " + response.Message + " - LastTransactionStatus: " + deviceResponse?.Value<string>("LastTransactionStatus"));
 
             if (deviceResponse == null)
-                return ErrorResponse(clientTransactionId, response.Message, "");
+            {
+                var error = ErrorResponse(clientTransactionId, response.Message, "");
+                if (response.Message != null && response.Message.Contains("OUTCOME UNKNOWN"))
+                    error.TransactionStatus = (int)ProcessPaymentStatus.Undefined;
+                return error;
+            }
 
             if (deviceResponse.Value<string>("Provider") == "Verizon")
                 return MapVerizonResponse(deviceResponse);

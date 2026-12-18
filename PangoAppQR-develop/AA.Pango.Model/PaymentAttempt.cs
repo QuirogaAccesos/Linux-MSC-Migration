@@ -26,5 +26,7 @@ namespace AA.Pango.Model
         /// el "reference" de la venta. REPEAT reusa el anterior, EMPTY lo manda vacio, y
         /// cualquier otra cosa (lo normal) deja que el contador avance.</summary>
         public string ReferenceMode { get; set; }
+
+        public string ClientTransactionId { get; set; }
     }
 }

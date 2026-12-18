@@ -35,6 +35,8 @@ namespace Parso.Utils
         public bool CARD_PAYMENT_INCLUDE_RP_LOG { get; set; } = false;
         public bool CARD_PAYMENT_SEND_RP_CARD_INSERTED_NOTIFICATION { get; set; } = false;
         public string CARD_PAYMENT_RP_CARD_INSERTED_MESSAGE { get; set; } = "CARDINSERTED";
+        public string CARD_PAYMENT_RESULTS_FILE { get; set; } = "payment-results.json";
+        public int CARD_PAYMENT_RESULTS_DAYS { get; set; } = 7;
 
         //Verizon (Evertec ECR) terminal, CardReaderType 2
         public string CARD_PAYMENT_VERIZON_HOST { get; set; } = "";

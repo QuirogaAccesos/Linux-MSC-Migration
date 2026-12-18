@@ -13,5 +13,7 @@
         /// comportamiento normal; un proveedor que no la entienda simplemente la ignora.</summary>
         public string ReferenceMode { get; set; }
 
+        public string ClientTransactionId { get; set; }
+
     }
 }
