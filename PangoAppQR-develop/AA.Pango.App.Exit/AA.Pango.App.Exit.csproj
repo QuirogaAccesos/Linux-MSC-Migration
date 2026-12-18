@@ -397,6 +397,10 @@
       <Project>{361b514d-d831-4d07-a825-2a9525d96fd1}</Project>
       <Name>AA.PangoApp.Payments.GlobalCom</Name>
     </ProjectReference>
+    <ProjectReference Include="..\AA.PangoApp.Payments.Verizon\AA.PangoApp.Payments.Verizon.csproj">
+      <Project>{934f5794-8ef7-4684-94f1-b51026eafc4d}</Project>
+      <Name>AA.PangoApp.Payments.Verizon</Name>
+    </ProjectReference>
     <ProjectReference Include="..\AA.PangoApp.Payments.Interface\AA.PangoApp.Payments.Interface.csproj">
       <Project>{331d6129-0916-4f02-b70f-6b2279f8f156}</Project>
       <Name>AA.PangoApp.Payments.Interface</Name>

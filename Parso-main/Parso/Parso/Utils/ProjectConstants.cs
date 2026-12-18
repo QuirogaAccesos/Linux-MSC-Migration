@@ -36,6 +36,38 @@ namespace Parso.Utils
         public bool CARD_PAYMENT_SEND_RP_CARD_INSERTED_NOTIFICATION { get; set; } = false;
         public string CARD_PAYMENT_RP_CARD_INSERTED_MESSAGE { get; set; } = "CARDINSERTED";
 
+        //Verizon (Evertec ECR) terminal, CardReaderType 2
+        public string CARD_PAYMENT_VERIZON_HOST { get; set; } = "";
+        public int CARD_PAYMENT_VERIZON_PORT { get; set; } = 2030;
+        public string CARD_PAYMENT_VERIZON_API_KEY { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_TERMINAL_ID { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_STATION_NUMBER { get; set; } = "1";
+        public string CARD_PAYMENT_VERIZON_CASHIER_ID { get; set; } = "0001";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_OUTPUT { get; set; } = "html";
+        public int CARD_PAYMENT_VERIZON_PURCHASE_TIMEOUT { get; set; } = 70;
+        public int CARD_PAYMENT_VERIZON_STATUS_TIMEOUT { get; set; } = 32;
+        public int CARD_PAYMENT_VERIZON_SALE_MAX_SECONDS { get; set; } = 600;
+        public decimal CARD_PAYMENT_VERIZON_STATE_TAX_RATE { get; set; } = 10.5m;
+        public decimal CARD_PAYMENT_VERIZON_CITY_TAX_RATE { get; set; } = 1m;
+        public bool CARD_PAYMENT_VERIZON_PRINT_MERCHANT_COPY { get; set; } = false;
+        public bool CARD_PAYMENT_VERIZON_AUTO_SETTLE { get; set; } = false;
+        public string CARD_PAYMENT_VERIZON_AUTO_SETTLE_TIME { get; set; } = "23:59";
+        public int CARD_PAYMENT_VERIZON_SETTLE_TIMEOUT { get; set; } = 120;
+        public int CARD_PAYMENT_VERIZON_SETTLE_WAIT_SECONDS { get; set; } = 90;
+        public int CARD_PAYMENT_VERIZON_SETTLE_RETRY_MINUTES { get; set; } = 15;
+        public int CARD_PAYMENT_VERIZON_SETTLE_MAX_ATTEMPTS { get; set; } = 4;
+        public string CARD_PAYMENT_VERIZON_STATE_FOLDER { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_REFERENCE_FILE { get; set; } = "verizon-reference.txt";
+        public string CARD_PAYMENT_VERIZON_SETTLE_FILE { get; set; } = "verizon-last-settle.txt";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_STORE_NAME { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_STORE_ADDRESS { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_CITY { get; set; } = "";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_DATE_FORMAT { get; set; } = "MMM dd, yy";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_TIME_FORMAT { get; set; } = "HH:mm:ss";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_FOOTER1 { get; set; } = "*** CUSTOMER COPY ***";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_FOOTER2 { get; set; } = "Thank you for being our";
+        public string CARD_PAYMENT_VERIZON_RECEIPT_FOOTER3 { get; set; } = "valued customer";
+
         //Other settings
         public string LISTEN_ADDRESS { get; set; } = "0.0.0.0";
         public bool ENABLE_PAYMENT_TEST { get; set; } = false;

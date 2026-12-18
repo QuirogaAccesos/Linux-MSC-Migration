@@ -3,6 +3,7 @@ using BacPayments.Processors.Dtos;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Parso.Classes.DTO;
+using Parso.Controllers.CardPayment.Verizon;
 using Parso.Controllers.RPPaymentController;
 using Parso.Utils;
 using Parso.Utils.Objects;
@@ -20,6 +21,7 @@ namespace Parso.Classes.Helpers
 
         // Use a shared instance for payment operations to allow cancellation
         private static RPPaymentController _sharedPaymentController = new RPPaymentController();
+        private static VerizonPaymentManager _verizonPaymentManager = new VerizonPaymentManager();
 
         private JObject _json;
         private JProperty _operationProperty;
@@ -43,6 +45,11 @@ namespace Parso.Classes.Helpers
                     // Check for cancellation command specifically
                     if (operationData["cancelPayment"] != null && operationData["cancelPayment"].Value<int>() == 1)
                     {
+                        // The ECR sale cannot be stopped from here, the customer cancels it on the terminal
+                        if (_projectConstants.CARD_PAYMENT_CARD_READER_TYPE == 2)
+                        {
+                            return JsonConvert.SerializeObject(new Response(true, 400, false, "ERROR: CANCEL IS NOT SUPPORTED BY THE VERIZON TERMINAL"), Formatting.None);
+                        }
                         _sharedPaymentController.CancelPayment();
                         return JsonConvert.SerializeObject(new Response(true, 200, true, "SUCCESS: CANCELLATION REQUEST SENT"), Formatting.None);
                     }
@@ -57,6 +64,8 @@ namespace Parso.Classes.Helpers
                     case 1:
                         _response = RPPayment();
                         break;
+                    case 2:
+                        return VerizonPayment();
                 }
 
                 if (!_response.respond) { return JsonConvert.SerializeObject(new Response(true, 200, false, $"CANCELLED: PAYMENT CANCELLED BY REQUEST"), Formatting.None); }
@@ -93,6 +102,37 @@ namespace Parso.Classes.Helpers
 
             DTOResponse response = new DTOResponse(true, _bacPaymentResponse);
             return response;
+        }
+
+        private string VerizonPayment()
+        {
+            _paymentData = (JObject)_operationProperty.Value;
+
+            int amountInPennies = _paymentData["amountInPennies"]?.Value<int>() ?? 0;
+            if (amountInPennies <= 0)
+            {
+                return JsonConvert.SerializeObject(new Response(false, 400, false, "ERROR: amountInPennies MISSING OR NOT POSITIVE"), Formatting.None);
+            }
+
+            // REPEAT / EMPTY only during the Evertec certification
+            string? referenceMode = _paymentData["referenceMode"]?.Value<string>();
+
+            VerizonPaymentResult? result = _verizonPaymentManager.ProcessPayment(amountInPennies / 100m, referenceMode);
+            if (result == null)
+            {
+                return JsonConvert.SerializeObject(new Response(true, 500, false, "ERROR: BUSY - ANOTHER PAYMENT IS ALREADY IN PROGRESS"), Formatting.None);
+            }
+
+            string deviceResponse = JsonConvert.SerializeObject(result, Formatting.None);
+
+            if (result.TransactionApproved)
+            {
+                return JsonConvert.SerializeObject(new Response(true, 200, true, "SUCCESS: TRANSACTION SUCCESSFUL AND COMPLETE", deviceResponse), Formatting.None);
+            }
+
+            return result.TransactionStatus == VerizonPaymentResult.StatusDenied
+                        ? JsonConvert.SerializeObject(new Response(true, 200, false, "SUCCESS: TRANSACTION SUCCESSFUL BUT INCOMPLETE", deviceResponse), Formatting.None)
+                        : JsonConvert.SerializeObject(new Response(true, 500, false, $"ERROR: {result.ErrorMessage}", deviceResponse), Formatting.None);
         }
 
         private DTOResponse RPPayment()

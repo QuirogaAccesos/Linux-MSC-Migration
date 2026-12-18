@@ -21,5 +21,10 @@ namespace AA.Pango.Model
         public string EntryTime { get; set; }
         public int? ShowTime { get; set; }
         public string PriceDetail { get; set; }
+
+        /// <summary>Solo para la certificacion de Evertec: le dice al proveedor que hacer con
+        /// el "reference" de la venta. REPEAT reusa el anterior, EMPTY lo manda vacio, y
+        /// cualquier otra cosa (lo normal) deja que el contador avance.</summary>
+        public string ReferenceMode { get; set; }
     }
 }
