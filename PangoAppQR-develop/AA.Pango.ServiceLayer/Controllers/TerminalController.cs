@@ -773,6 +773,12 @@ namespace AA.Pango.ServiceLayer.Controllers
                 return;
             }
 
+            if (HardwareSettings.UseLinuxController)
+            {
+                PrintProviderReceiptLinuxController(transaction, receiptText);
+                return;
+            }
+
             try
             {
                 _log.Debug("Printing the receipt the payment provider composed...");
@@ -887,6 +893,37 @@ namespace AA.Pango.ServiceLayer.Controllers
                 }
 
                 _log.DebugFormat("Provider receipt for invoice #{0} printed successfully.", transaction.InvoiceConsecutive);
+            }
+            catch (Exception ex)
+            {
+                _log.Error("Cannot print the provider receipt", ex);
+            }
+        }
+
+        private void PrintProviderReceiptLinuxController(Payment transaction, string receiptText)
+        {
+            try
+            {
+                _log.Debug("Printing the provider receipt through Linux Controller...");
+
+                var lineWidthChars = ParseIntOrDefault(ConfigurationManager.AppSettings["ReceiptPR-LineWidthChars"], 32);
+
+                var lines = new List<string>();
+                foreach (var rawLine in receiptText.Replace("\r\n", "\n").Split('\n'))
+                    lines.AddRange(WrapLine(rawLine, lineWidthChars));
+
+                var variables = new Dictionary<string, string>
+                {
+                    { "ReceiptText", string.Join("\n", lines).TrimEnd() }
+                };
+
+                if (bool.Parse(ConfigurationManager.AppSettings["QrPrint"] ?? "false") && !string.IsNullOrEmpty(TicketQrText))
+                    variables.Add("QR", TicketQrText);
+
+                if (_linuxControllerPrinter.Print("D", variables))
+                    _log.DebugFormat("Provider receipt for invoice #{0} printed successfully.", transaction.InvoiceConsecutive);
+                else
+                    _log.Error("PRINTER ERROR - Linux Controller could not print the provider receipt");
             }
             catch (Exception ex)
             {
