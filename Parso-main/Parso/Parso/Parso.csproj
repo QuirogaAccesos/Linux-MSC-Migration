@@ -45,6 +45,9 @@
     <Content Include="PrintingTemplates\ExitReceipt.txt">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>
+    <Content Include="PrintingTemplates\ProviderReceipt.txt">
+      <CopyToOutputDirectory>Always</CopyToOutputDirectory>
+    </Content>
     <Content Include="Tools\SumatraPDF.exe">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </Content>

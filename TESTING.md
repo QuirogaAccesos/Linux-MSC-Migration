@@ -87,15 +87,16 @@ Real Picob (`PersistentConnection` `TRUE`):
 
 ## 5. Printing
 
-Template `A` is the test ticket. Templates `B` (entry ticket) and `C` (exit receipt) have a QR marker, and the reserved variable `QR` is the text of the QR code. Send every variable of the template, empty if unused, or its `#Name#` text prints.
+Template `A` is the test ticket. Templates `B` (entry ticket), `C` (exit receipt) and `D` (the receipt a card terminal composes, task I4: one variable `ReceiptText` with the lines already wrapped to 32 characters) have a QR marker, and the reserved variable `QR` is the text of the QR code. Send every variable of the template, empty if unused, or its `#Name#` text prints.
 
 ```powershell
 Send-Parso '{"1":{"A":{"TO":"1500","ST":"1400","DES":"100","NOM":"Test"}}}'
 Send-Parso '{"1":{"B":{"Header":"Line 1","TicketId":"12345","Date":"Oct 02, 2026 03:45 PM","Footer":"Scan the QR at exit","QR":"https://example.com/ticket/12345"}}}'
 Send-Parso '{"1":{"C":{"Header":"Line 1","Title":"RECEIPT","ReceiptNumber":"Receipt #: 987","AuthNumber":"Auth Number: 55","Amounts":"Amount: $12.50","Date":"Date/Time: Oct 02, 2026 03:50 PM","Footer":"Support 1 (877) 697-2646","QR":"https://example.com/app"}}}'
+Send-Parso '{"1":{"D":{"ReceiptText":"SALE\nTOTAL: $4.00\nPURSUANT TO CARDHOLDER AGREEMENT\nPeñuelas, Bayamón: áéíóú ÁÉÍÓÚ ü Ñ ¿¡"}}}'
 ```
 
-Each reply should be `SUCCESS: PRINTING COMMAND SENT SUCCESSFULLY`. Check that the QR sits between the date and the footer, that nothing is cut off, and that a phone reads the QR. Without `QR` in the request the ticket prints as before, with no QR. To try another printer, set `Printing:PrinterName` to a name from `Get-Printer | Select Name` and restart Parso.
+Each reply should be `SUCCESS: PRINTING COMMAND SENT SUCCESSFULLY`. On the `D` receipt the 32-character line should fit one line of 58 mm paper, and the last line shows whether the printer renders accents, `ñ` and `¿¡`: on Linux Parso sends text as UTF-8 with no code page command, so a printer set to another code page prints two wrong symbols for each of them. Check that the QR sits between the date and the footer, that nothing is cut off, and that a phone reads the QR. Without `QR` in the request the ticket prints as before, with no QR. To try another printer, set `Printing:PrinterName` to a name from `Get-Printer | Select Name` and restart Parso.
 
 ## 6. Card payments
 
@@ -296,12 +297,13 @@ Parso lives in `~/Documents/TREA`, where a GNOME autostart entry (`~/.config/aut
    python3 parso_client.py '{"2":"A"}'
    python3 parso_client.py '{"1":{"A":{"TO":"1500","ST":"1400","DES":"100","NOM":"Test"}}}'
    python3 parso_client.py '{"1":{"B":{"Header":"Line 1","TicketId":"12345","Date":"Nov 16, 2026 03:45 PM","Footer":"Scan the QR at exit","QR":"https://example.com/ticket/12345"}}}'
+   python3 parso_client.py '{"1":{"D":{"ReceiptText":"SALE\nTOTAL: $4.00\nPURSUANT TO CARDHOLDER AGREEMENT\nPeñuelas, Bayamón: áéíóú ÁÉÍÓÚ ü Ñ ¿¡"}}}'
    python3 parso_client.py --timeout 120 --listen 5 '{"3":{"amountInPennies":30,"clientTransactionID":"L-APPROVED-1","testEth":false}}'
    ```
 
    - `STATUS`: `"connected":true` within about 10 s of starting, then `ageMs` and `C`. `ERROR: PICOB NOT CONNECTED` with `Picob poll failed ... No hubo respuesta` in the log means the port opened but the Picob does not answer `C`.
    - `C` follows the loop detector and `A` opens the barrier, as in section 4. Never send `H`: it cuts power to the whole kiosk.
-   - Printing: `SUCCESS: PRINTING COMMAND SENT SUCCESSFULLY`, a test ticket and an entry ticket with its QR on the POS58.
+   - Printing: `SUCCESS: PRINTING COMMAND SENT SUCCESSFULLY`, a test ticket, an entry ticket with its QR and a card receipt on the POS58. On the receipt, look at the last line: if the accents, `ñ` and `¿¡` come out as pairs of wrong symbols, the printer is not in UTF-8 (section 5).
    - Payment: the client waits only 10 s by default, so a payment needs `--timeout 120`. Without it the client gives up before the card is in, the payment still runs on the reader, and its result is lost (`Send message error: Cannot access a disposed object` in the log); a payment started while that one runs gets `BUSY`. Insert the card when the reader asks, wait for the reply before the next payment, and use a new `clientTransactionID` each time. `CARDINSERTED` arrives first, then the reply, as in section 6.
 
 Printer queue. Parso prints with `lp -d POS58 -o raw`, and its `SUCCESS` reply only means CUPS accepted the job. On the kiosk the queue `POS58` (raw, from 2025) pointed at a printer that is no longer there (`usb://Gigadevice.../GD32 Printer`), so jobs waited in the queue forever. Check and fix it once per machine:

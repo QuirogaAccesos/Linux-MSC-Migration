@@ -47,6 +47,10 @@
 		<id>Amounts</id>
 		<textId>#Amounts#</textId>
 	</variable>
+	<variable>
+		<id>ReceiptText</id>
+		<textId>#ReceiptText#</textId>
+	</variable>
 	<template>
 		<id>A</id> <!--Debe ser una sola letranumbe, o sea solo puede haber un total de 26 formatos de impresión existentes-->
 		<templateFileName>PrintingTest.txt</templateFileName>
@@ -58,5 +62,9 @@
 	<template>
 		<id>C</id>
 		<templateFileName>ExitReceipt.txt</templateFileName>
+	</template>
+	<template>
+		<id>D</id>
+		<templateFileName>ProviderReceipt.txt</templateFileName>
 	</template>
 </root>
