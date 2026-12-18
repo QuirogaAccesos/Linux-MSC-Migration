@@ -40,10 +40,14 @@ namespace AA.LinuxController
                 cardInserted = false;
                 CurrentReaderStatus = CurrentReaderStatus.WaitingForCard;
 
-                var paymentRequest = new JObject(new JProperty("3", new JObject(
+                var paymentData = new JObject(
                     new JProperty("amountInPennies", amountInPennies),
                     new JProperty("clientTransactionID", clientTransactionId),
-                    new JProperty("testEth", false))));
+                    new JProperty("testEth", false));
+                if (!string.IsNullOrEmpty(request.ReferenceMode))
+                    paymentData.Add("referenceMode", request.ReferenceMode);
+
+                var paymentRequest = new JObject(new JProperty("3", paymentData));
 
                 LinuxControllerResponse response = client.Send(paymentRequest.ToString(Formatting.None), maxPurchaseTimeout * 1000);
 
@@ -87,6 +91,9 @@ namespace AA.LinuxController
 
             if (deviceResponse == null)
                 return ErrorResponse(clientTransactionId, response.Message, "");
+
+            if (deviceResponse.Value<string>("Provider") == "Verizon")
+                return MapVerizonResponse(deviceResponse);
 
             if (deviceResponse.Value<bool?>("Timeout") == true)
                 return ErrorResponse(clientTransactionId, response.Message, "Timeout reading card");
@@ -147,6 +154,13 @@ namespace AA.LinuxController
                 ErrorMessage = errorMessage,
                 UIErrorMessage = ""
             };
+        }
+
+        private GeneratePaymentResponse MapVerizonResponse(JObject deviceResponse)
+        {
+            var result = deviceResponse.ToObject<GeneratePaymentResponse>();
+            log.Debug("Verizon response: " + result.ErrorMessage + " - Status: " + result.TransactionStatus);
+            return result;
         }
 
         private XElement ParseReceipt(string lastOperation)
