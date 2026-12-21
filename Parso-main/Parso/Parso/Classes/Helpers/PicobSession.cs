@@ -1,9 +1,9 @@
 ﻿using Newtonsoft.Json.Linq;
 using Parso.Utils;
-using PicobControllers;
-using PicobControllers.Controllers;
 using Serilog;
 using System.Diagnostics;
+using System.IO.Ports;
+using System.Text;
 
 namespace Parso.Classes.Helpers
 {
@@ -19,9 +19,10 @@ namespace Parso.Classes.Helpers
 
         private const int ReconnectInitialMs = 1000;
         private const int ReconnectMaxMs = 10000;
+        private const int ReplyQuietMs = 175;
 
         private readonly ProjectConstants _projectConstants = ProjectConstants.Instance;
-        private readonly IPicob _picobController = new PicobController();
+        private SerialPort? _port;
         private readonly object _lock = new object();
         private readonly object _cacheLock = new object();
         private volatile bool _isOpen;
@@ -51,8 +52,8 @@ namespace Parso.Classes.Helpers
 
                 try
                 {
-                    _isOpen = _picobController.OpenPicobPort(_projectConstants.PICOB_COM_PORT, _projectConstants.PICOB_BAUD_RATE,
-                        _projectConstants.PICOB_DTR_ENABLE, _projectConstants.PICOB_RTS_ENABLE, "\r\n");
+                    _port = OpenPort();
+                    _isOpen = true;
                 }
                 catch (Exception ex)
                 {
@@ -77,12 +78,14 @@ namespace Parso.Classes.Helpers
             {
                 try
                 {
-                    _picobController.ClosePort();
+                    _port?.Close();
+                    _port?.Dispose();
                 }
                 catch (Exception ex)
                 {
                     Log.Error($"Error closing Picob port: {ex.Message}");
                 }
+                _port = null;
                 _isOpen = false;
             }
         }
@@ -117,21 +120,97 @@ namespace Parso.Classes.Helpers
             }
         }
 
+        // .NET sets DTR and then RTS while it opens the port, so with both off RTS stays on alone for a moment and that resets the board.
+        // DTR stays on until RTS is down
+        private SerialPort OpenPort()
+        {
+            var port = new SerialPort(_projectConstants.PICOB_COM_PORT, _projectConstants.PICOB_BAUD_RATE, Parity.None, 8, StopBits.One)
+            {
+                Handshake = Handshake.None,
+                Encoding = Encoding.ASCII,
+                WriteTimeout = 2000,
+                DtrEnable = true,
+                RtsEnable = _projectConstants.PICOB_RTS_ENABLE
+            };
+
+            // Virtual ports (socat, pty) have no DTR line. .NET ignores that while opening only when the line is set off, so do the same
+            try
+            {
+                port.Open();
+            }
+            catch (IOException) when (!_projectConstants.PICOB_DTR_ENABLE)
+            {
+                port.DtrEnable = false;
+                port.Open();
+                return port;
+            }
+
+            try
+            {
+                port.DtrEnable = _projectConstants.PICOB_DTR_ENABLE;
+            }
+            catch (IOException) when (!_projectConstants.PICOB_DTR_ENABLE)
+            {
+            }
+            return port;
+        }
+
         private string Write(string command, bool waitForReply)
         {
-            if (!_isOpen) throw new InvalidOperationException("Picob port is not open");
+            if (!_isOpen || _port == null) throw new InvalidOperationException("Picob port is not open");
 
             WaitForGate();
             _lastWriteTimestamp = Stopwatch.GetTimestamp();
             _hasWritten = true;
 
-            if (!waitForReply)
-            {
-                _picobController.SendToPicob(command);
-                return string.Empty;
-            }
+            // Whatever arrived since the last command (boot output, a late reply) is not the reply to this one
+            string stale = _port.ReadExisting();
+            if (stale.Length > 0) Log.Debug($"Picob data discarded before {command}: {stale.Trim()}");
 
-            return _picobController.SendToPicobAndReceive(command, _projectConstants.PICOB_REPONSE_TIMEOUT_MS).Trim();
+            _port.Write(command.ToUpperInvariant());
+            if (!waitForReply) return string.Empty;
+
+            return ReadReply(_port, _projectConstants.PICOB_REPONSE_TIMEOUT_MS);
+        }
+
+        // Polls the port instead of waiting for DataReceived: on Linux that event stops firing for good once unread bytes are discarded.
+        // The reply is the first complete line that is a JSON object, or whatever arrived once the device goes quiet
+        private static string ReadReply(SerialPort port, int timeoutMs)
+        {
+            var received = new StringBuilder();
+            long start = Stopwatch.GetTimestamp();
+            long lastData = 0;
+
+            while (true)
+            {
+                if (port.BytesToRead > 0)
+                {
+                    received.Append(port.ReadExisting());
+                    lastData = Stopwatch.GetTimestamp();
+
+                    string text = received.ToString();
+                    int end = text.LastIndexOf('\n');
+                    if (end >= 0)
+                    {
+                        foreach (string line in text.Substring(0, end).Split('\n'))
+                        {
+                            if (line.Trim().StartsWith("{")) return line.Trim();
+                        }
+                    }
+                }
+                else if (lastData != 0 && Stopwatch.GetElapsedTime(lastData).TotalMilliseconds >= ReplyQuietMs)
+                {
+                    return received.ToString().Trim();
+                }
+
+                if (Stopwatch.GetElapsedTime(start).TotalMilliseconds >= timeoutMs + ReplyQuietMs)
+                {
+                    if (lastData == 0) throw new TimeoutException($"No hubo respuesta en {timeoutMs} ms.");
+                    return received.ToString().Trim();
+                }
+
+                Thread.Sleep(10);
+            }
         }
 
         // The firmware needs a minimum time between two commands, whatever they are
