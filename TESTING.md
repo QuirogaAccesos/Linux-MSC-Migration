@@ -372,3 +372,39 @@ A login session that shows only Parso and Entry: no GNOME top bar, no desktop, t
 3. Check: the screen is 1600x900; Entry covers the whole screen from the top-left corner with no top bar; the plate keyboard, the phone keypad and the result panel open and close full screen; Pull Ticket prints (with the printer queue fixed, section 12); a scanned QR reaches the app. Entry's output goes to `~/lg1/entry/kiosk-session.txt` and its log to `~/lg1/entry/logs/`.
 
 4. To leave: Alt+F4 on Entry ends the session and shows the login screen; pick **GNOME** with the gear icon to get the normal desktop back. If the screen hangs, press Ctrl+Alt+F3, log in on the text console and run `sudo systemctl restart gdm3`, which returns to the login screen.
+
+## 15. Verizon terminal in the Exit app (task I7)
+
+The kiosk drives the Verizon terminal from the Exit app itself, with the driver Evertec certified on Windows (`PaymentProcessor=Verizon`). The barrier and the printer go through Parso (`HardwareMode=LinuxController`), and the receipt the terminal composes prints on the POS58 through Parso (template `D`). Parso does not talk to the terminal. Only one program may log on to the terminal: never run the Windows Exit build against the same terminal at the same time.
+
+1. Before the first sale:
+
+   - Parso (section 12) must not drive the terminal. `grep -n CardReaderType ~/Documents/TREA/appsettings.json` must show `1`, not `2`.
+   - Time zone: the batch closes at 23:59 local time. `timedatectl` must show the site's zone; if not, `sudo timedatectl set-timezone <zone>` (for example `America/Puerto_Rico`).
+   - The terminal needs a fixed IP (a DHCP reservation on the router). Check that the kiosk reaches it: `timeout 3 bash -c '</dev/tcp/192.168.88.23/2030' && echo open` must print `open` (use the terminal's address if it is not `192.168.88.23`).
+
+2. Build Exit on Windows and copy `exit-debug.tar.gz` to Debian as in section 10, step 1. Then on Debian (the first line keeps the LiteDB file and the Verizon files outside the app folder that a reinstall replaces):
+
+   ```bash
+   pkill -f AA.Pango.App.exe; mkdir -p ~/lg1/data; rm -rf ~/lg1/exit && mkdir -p ~/lg1/exit && tar -xzf ~/Downloads/exit-debug.tar.gz -C ~/lg1/exit && cd ~/lg1/exit && rm -rf logs
+   sed -i 's#Filename=[^;]*\.db#Filename='"$HOME"'/lg1/data/exit.db#; s#key="HardwareMode" value="[^"]*"#key="HardwareMode" value="LinuxController"#; s#key="PaymentProcessor" value="[^"]*"#key="PaymentProcessor" value="Verizon"#; s#key="UseFakePos" value="[^"]*"#key="UseFakePos" value="false"#; s#key="PaymentProcessor-Verizon-ReferenceFile" value="[^"]*"#key="PaymentProcessor-Verizon-ReferenceFile" value="'"$HOME"'/lg1/data/verizon-reference.txt"#; s#key="PaymentProcessor-Verizon-SettleFile" value="[^"]*"#key="PaymentProcessor-Verizon-SettleFile" value="'"$HOME"'/lg1/data/verizon-last-settle.txt"#' AA.Pango.App.exe.config
+   grep -n 'exit.db\|"HardwareMode"\|"PaymentProcessor"\|"UseFakePos"\|PaymentProcessor-Verizon-\(Host\|TerminalId\|ReferenceFile\|SettleFile\|AutoSettle"\|PrintMerchantCopy\)\|"AutoPrintReceipt"\|"QrPrint"' AA.Pango.App.exe.config
+   ```
+
+   The `grep` must show the `~/lg1/data` paths, `LinuxController`, `Verizon`, `UseFakePos` `false`, the terminal's host and terminal id, `AutoSettle` `true`, and `PrintMerchantCopy` and `AutoPrintReceipt` `false` (`true` only for a certification run).
+
+3. The API key: open the config with `nano ~/lg1/exit/AA.Pango.App.exe.config`, find `PaymentProcessor-Verizon-ApiKey` (Ctrl+W), type the key between the quotes of `value=""`, save with Ctrl+O and Enter, and leave with Ctrl+X. Type it on the kiosk only: never paste it in a chat, a ticket or the repo. It is lost with the next install, so step 3 is repeated after step 2.
+
+4. Moving a kiosk that ran the Windows build: close the batch on the Windows build first (or let its 23:59 close run), or copy `verizon-reference.txt` and `verizon-last-settle.txt` from the Windows Exit folder into `~/lg1/data/`. Without the reference file the driver silently starts a new counter from the clock, and the terminal rejects a reference that is still in its open batch.
+
+5. Start Parso (section 12), then Exit: `cd ~/lg1/exit && MONO_WINFORMS_XIM_STYLE=disabled mono --debug AA.Pango.App.exe 2>&1 | tee exit-verizon.txt`, or the kiosk session with `APP_DIR=$HOME/lg1/exit` (section 14). Exit's log must show `Verizon/ECR automatic settle is on, scheduled for 23:59`.
+
+6. Tests (task I8). Real cards are charged; refund them on the terminal. After each one, run `grep -h -E 'Verizon/ECR|Verizon-|provider receipt|PostChargePlateResult|PRINTER|ERROR|FATAL' ~/lg1/exit/logs/*.log | tail -30`:
+
+   - Approved: `Verizon/ECR logon OK` (first sale only), the barrier opens, and after a tap on the receipt button the customer copy prints with the QR (`Provider receipt for invoice #<n> printed successfully.`). Put it next to a receipt from the Windows build: same lines, in the printer's font.
+   - Declined (a card the terminal declines, or cancel on the terminal): the denied screen, nothing printed, and Exit starts the sale on the terminal again until 60 s (`PaymentRetryTimeout`) have passed since the customer's request.
+   - ATH Movil: approved, and no customer copy (`The payment provider asked for no receipt on this transaction.`).
+   - Terminal unplugged during a sale: after about 32 s (`PaymentProcessor-Verizon-StatusTimeout`) the failed screen with `Verizon-ERR#...`. Plug it back in; the next sale logs on again and works.
+   - Batch close: leave Exit running over 23:59. The next morning the log shows `Verizon/ECR batch closed.` (or `had no open batch to close` after a day without sales) and `~/lg1/data/verizon-last-settle.txt` has today's date. If Exit was not running at 23:59, it closes the batch when it starts (`Verizon/ECR settle is due`).
+
+   If Exit closes or crashes during a sale, the terminal may have charged the card without Exit knowing: check the terminal's last transaction before the customer pays again.
