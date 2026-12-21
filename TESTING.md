@@ -280,18 +280,18 @@ Parso lives in `~/Documents/TREA`, where a GNOME autostart entry (`~/.config/aut
 
    `-r linux-x64` makes the Linux program file `TREA` that the autostart runs; the Debian machine has the .NET 8 runtime, so the publish is framework-dependent. The copy of the profile replaces the committed `appsettings.json` in the output.
 
-2. On Debian, stop the running Parso, keep the old folder, unpack the new one and put the Linux build of `System.IO.Ports.dll` in place:
+2. On Debian, stop the running Parso, keep the old folder and unpack the new one:
 
    ```bash
-   pkill -x TREA; mv ~/Documents/TREA ~/Documents/TREA-old-$(date +%Y%m%d)
-   mkdir -p ~/Documents/TREA && tar -xzf ~/Downloads/parso-linux.tar.gz -C ~/Documents/TREA && cd ~/Documents/TREA && chmod +x TREA && mv System.IO.Ports.dll System.IO.Ports.dll.placeholder && cp runtimes/unix/lib/net8.0/System.IO.Ports.dll . && grep -c SafeSerialDeviceHandle System.IO.Ports.dll
+   pkill -x TREA; mv ~/Documents/TREA ~/Documents/TREA-old-$(date +%Y%m%d-%H%M)
+   mkdir -p ~/Documents/TREA && tar -xzf ~/Downloads/parso-linux.tar.gz -C ~/Documents/TREA && cd ~/Documents/TREA && chmod +x TREA && ls -l System.IO.Ports.dll && grep -c SafeSerialDeviceHandle System.IO.Ports.dll
    grep -n '"ListenAddress"\|"PersistentConnection"\|"DtrEnable"\|"RtsEnable"\|"AutoSetTimeEnabled"\|"PrinterName"' appsettings.json
    ./TREA
    ```
 
-   The first `grep` must print a number greater than 0. The publish on 2026-11-17 put the 36 KB "not supported on this platform" build of `System.IO.Ports.dll` in the root of the output, with the real one only under `runtimes/unix/`, and every serial port then failed with `Fail Open SerialPort` before the device was touched; the old Parso in that folder had the same problem. The second `grep` must show `127.0.0.1`, `TRUE` for `PersistentConnection`, `FALSE` for the other three, and `POS58`. Parso logs to the terminal and to `~/Documents/TREA/logs/`; wait for `Server started and listening on 127.0.0.1:1994`, and for `Picob port ... opened` (not `Cannot open Picob port`).
+   `ls` must show `System.IO.Ports.dll` at about 74 KB (74,512 bytes) and the first `grep` a number greater than 0: that is the Linux build, which a `-r linux-x64` publish puts in the root of the output (checked 2026-12-21; there is no `runtimes` folder then). The publish of 2026-11-17 had the 36 KB "not supported on this platform" build there instead, and every serial port failed with `Fail Open SerialPort` before the device was touched; if `ls` shows about 36 KB, publish again with `-r linux-x64` as in step 1. The second `grep` must show `127.0.0.1`, `TRUE` for `PersistentConnection`, `FALSE` for the other three, and `POS58`. Parso logs to the terminal and to `~/Documents/TREA/logs/`; wait for `Server started and listening on 127.0.0.1:1994`, and for `Picob port ... opened` (not `Cannot open Picob port`).
 
-   To go back to the old Parso: `pkill -x TREA; rm -rf ~/Documents/TREA && mv ~/Documents/TREA-old-<date> ~/Documents/TREA`, then log out and in.
+   To go back to the old Parso: `pkill -x TREA; rm -rf ~/Documents/TREA && mv ~/Documents/TREA-old-<date and time> ~/Documents/TREA`, then log out and in.
 
 3. In a second terminal (`cd ~/Documents/TREA` first), the checks of sections 4, 5 and 6 with the Python client:
 
@@ -305,7 +305,7 @@ Parso lives in `~/Documents/TREA`, where a GNOME autostart entry (`~/.config/aut
    python3 parso_client.py --timeout 120 --listen 5 '{"3":{"amountInPennies":30,"clientTransactionID":"L-APPROVED-1","testEth":false}}'
    ```
 
-   - `STATUS`: `"connected":true` within about 10 s of starting, then `ageMs` and `C`. `ERROR: PICOB NOT CONNECTED` with `Picob poll failed ... No hubo respuesta` in the log means the port opened but the Picob does not answer `C`.
+   - `STATUS`: `"connected":true` within about 10 s of starting, then `ageMs` and `C`, and it stays that way. The first poll after Parso opens the port may fail once while the board starts (`Picob poll failed (1/3)`), and leftovers such as boot output are logged as `Picob data discarded before C`. `ERROR: PICOB NOT CONNECTED` with `Picob poll failed ... No hubo respuesta` on every poll means the port opened but the Picob does not answer `C`. Before B7 (2026-12-21) Parso missed the Picob's replies on Linux and showed exactly that; a `{"connected":true}` with no `C` that never gets one means a Parso from before B7 is running.
    - `C` follows the loop detector and `A` opens the barrier, as in section 4. Never send `H`: it cuts power to the whole kiosk.
    - Printing: `SUCCESS: PRINTING COMMAND SENT SUCCESSFULLY`, a test ticket, an entry ticket with its QR and a card receipt on the POS58. On the receipt, look at the last line: if the accents, `ñ` and `¿¡` come out as pairs of wrong symbols, the printer is not in UTF-8 (section 5).
    - Payment: the client waits only 10 s by default, so a payment needs `--timeout 120`. Without it the client gives up before the card is in, the payment still runs on the reader, and its result is lost (`Send message error: Cannot access a disposed object` in the log); a payment started while that one runs gets `BUSY`. Insert the card when the reader asks, wait for the reply before the next payment, and use a new `clientTransactionID` each time. `CARDINSERTED` arrives first, then the reply, as in section 6.
