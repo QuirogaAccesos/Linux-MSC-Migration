@@ -357,7 +357,7 @@ Entry on the kiosk, with Parso running as in section 12. One-time setup of the s
 
 ## 14. Kiosk session (trial)
 
-A login session that shows only Parso and Entry: no GNOME top bar, no desktop, the window at the top-left corner. It is a separate choice on the login screen, so the GNOME desktop stays as it is. The files are in `deploy/kiosk/` (repo root): `start.sh` sets the screen to 1600x900 (adding that mode, which the screen does not list), turns the screen blanking off, starts the Openbox window manager, Parso from `~/Documents/TREA` and the app in `APP_DIR` (`~/lg1/entry`, sections 12 and 13); closing the app ends the session. For Exit: `sed -i 's#^APP_DIR=.*#APP_DIR=$HOME/lg1/exit#' ~/kiosk/start.sh`. Starting it by itself at boot is part of H3.
+A login session that shows only Parso and Entry: no GNOME top bar, no desktop, the window at the top-left corner. It is a separate choice on the login screen, so the GNOME desktop stays as it is. The files are in `deploy/kiosk/` (repo root): `start.sh` sets the screen to 1600x900 (adding that mode, which the screen does not list) on whichever output the screen is plugged into (the primary one, else the first connected; `xrandr` shows it as `HDMI-1`, `HDMI-2`, ...), turns the screen blanking off, starts the Openbox window manager, Parso from `~/Documents/TREA` and the app in `APP_DIR` (`~/lg1/entry`, sections 12 and 13); closing the app ends the session. For Exit: `sed -i 's#^APP_DIR=.*#APP_DIR=$HOME/lg1/exit#' ~/kiosk/start.sh`. Starting it by itself at boot is part of H3.
 
 1. One-time setup on Debian: install Openbox and put the two files in place (copy them from the repo with AnyDesk, or create them with a text editor):
 

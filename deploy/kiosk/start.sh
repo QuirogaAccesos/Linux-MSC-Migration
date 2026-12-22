@@ -3,9 +3,12 @@
 # APP_DIR is $HOME/lg1/entry or $HOME/lg1/exit. Closing the app (Alt+F4) ends the session and returns to the login screen.
 APP_DIR=$HOME/lg1/entry
 
+# The screen's output (HDMI-1, HDMI-2, ...) depends on the port it is plugged into
+OUT=$(xrandr | awk '/ connected primary/{print $1; exit}')
+[ -n "$OUT" ] || OUT=$(xrandr | awk '/ connected/{print $1; exit}')
 xrandr --newmode "1600x900_60.00" 118.25 1600 1696 1856 2112 900 903 908 934 -hsync +vsync
-xrandr --addmode HDMI-1 1600x900_60.00
-xrandr --output HDMI-1 --mode 1600x900_60.00
+xrandr --addmode "$OUT" 1600x900_60.00
+xrandr --output "$OUT" --mode 1600x900_60.00
 xset s off -dpms s noblank
 
 openbox &
