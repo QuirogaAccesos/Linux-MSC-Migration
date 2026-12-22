@@ -9,6 +9,7 @@ OUT=$(xrandr | awk '/ connected primary/{print $1; exit}')
 xrandr --newmode "1600x900_60.00" 118.25 1600 1696 1856 2112 900 903 908 934 -hsync +vsync
 xrandr --addmode "$OUT" 1600x900_60.00
 xrandr --output "$OUT" --mode 1600x900_60.00
+echo "$(date "+%F %T") screen $OUT: $(xrandr | awk '/\*/{print $1; exit}')" >>"$APP_DIR/kiosk-session.txt"
 xset s off -dpms s noblank
 
 openbox &

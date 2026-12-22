@@ -369,7 +369,7 @@ A login session that shows only Parso and Entry: no GNOME top bar, no desktop, t
 
 2. Do it on site, not through AnyDesk (the remote view may drop when the session changes). Log out of GNOME (top-right menu, Power Off / Log Out, Log Out). On the login screen click the user, then the gear icon at the bottom right, choose **LG1 Kiosk**, and enter the password.
 
-3. Check: the screen is 1600x900; Entry covers the whole screen from the top-left corner with no top bar; the plate keyboard, the phone keypad and the result panel open and close full screen; Pull Ticket prints (with the printer queue fixed, section 12); a scanned QR reaches the app. Entry's output goes to `~/lg1/entry/kiosk-session.txt` and its log to `~/lg1/entry/logs/`.
+3. Check: the screen is 1600x900; Entry covers the whole screen from the top-left corner with no top bar; the plate keyboard, the phone keypad and the result panel open and close full screen; Pull Ticket prints (with the printer queue fixed, section 12); a scanned QR reaches the app. Entry's output goes to `~/lg1/entry/kiosk-session.txt` and its log to `~/lg1/entry/logs/`. Each session start adds a `screen <output>: <mode>` line to `kiosk-session.txt`, which must say `1600x900_60.00`; `xrandr` run later from GNOME shows GNOME's own resolution, not the kiosk session's.
 
 4. To leave: Alt+F4 on Entry ends the session and shows the login screen; pick **GNOME** with the gear icon to get the normal desktop back. If the screen hangs, press Ctrl+Alt+F3, log in on the text console and run `sudo systemctl restart gdm3`, which returns to the login screen.
 
