@@ -1,0 +1,5 @@
+[Desktop Entry]
+Name=N42 Exit
+Comment=Parso and Exit without the GNOME desktop
+Exec=/home/TREA/kiosk/start.sh exit
+Type=Application
