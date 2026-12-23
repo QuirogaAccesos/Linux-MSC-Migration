@@ -291,7 +291,7 @@ namespace AA.Pango.App
                             {
                                 amountZero = false;
                                 pangoPayment = false;
-                                panelOK.Invoke((MethodInvoker)(() =>
+                                this.Invoke((MethodInvoker)(() =>
                                 {
                                     panelOK.Visible = true;
                                     panelOK.BringToFront();
@@ -469,13 +469,13 @@ namespace AA.Pango.App
                                 }
                                 else if (terminalState == TerminalState.PaymentApproved)
                                 {
-                                    panelOK.Invoke((MethodInvoker)(() =>
+                                    this.Invoke((MethodInvoker)(() =>
                                     {
                                         panelOK.Visible = true;
                                         panelOK.BringToFront();
                                     }));
 
-                                    btnPrintReceipt.Invoke((MethodInvoker)(() =>
+                                    this.Invoke((MethodInvoker)(() =>
                                     {
                                         btnPrintReceipt.Visible = true;
                                     }));
