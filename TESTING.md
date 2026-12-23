@@ -355,23 +355,24 @@ Entry on the kiosk, with Parso running as in section 12. One-time setup of the s
 
 5. Check: the main screen covers the whole screen from the top-left corner, with the header text not cut off; the plate keyboard shows all keys, Confirm, CLEAR and BACK; the phone keypad the same; Pull Ticket prints the entry ticket with its QR through Parso. Send screenshots (Print Screen, Screen) and `grep -n -E 'Linux Controller|LINUX CONTROLLER|Ticket printed|PRINTER|ERROR|FATAL' ~/lg1/entry/logs/*.log | tail -30`.
 
-## 14. Kiosk session (trial)
+## 14. Kiosk sessions (trial)
 
-A login session that shows only Parso and Entry: no GNOME top bar, no desktop, the window at the top-left corner. It is a separate choice on the login screen, so the GNOME desktop stays as it is. The files are in `deploy/kiosk/` (repo root): `start.sh` sets the screen to 1600x900 (adding that mode, which the screen does not list) on whichever output the screen is plugged into (the primary one, else the first connected; `xrandr` shows it as `HDMI-1`, `HDMI-2`, ...), turns the screen blanking off, starts the Openbox window manager, Parso from `~/Documents/TREA` and the app in `APP_DIR` (`~/lg1/entry`, sections 12 and 13); closing the app ends the session. For Exit: `sed -i 's#^APP_DIR=.*#APP_DIR=$HOME/lg1/exit#' ~/kiosk/start.sh`. Starting it by itself at boot is part of H3.
+Two login sessions, **LG1 Entry** and **N42 Exit**, that show only Parso and the app: no GNOME top bar, no desktop, the window at the top-left corner. They are separate choices on the login screen, so the GNOME desktop stays as it is. The files are in `deploy/kiosk/` (repo root): `start.sh` sets the screen to 1600x900 (adding that mode, which the screen does not list) on whichever output the screen is plugged into (the primary one, else the first connected; `xrandr` shows it as `HDMI-1`, `HDMI-2`, ...), turns the screen blanking off, starts the Openbox window manager, Parso from `~/Documents/TREA` and the app named by its argument: `entry` runs `~/lg1/entry` (sections 12 and 13), `exit` runs `~/lg1/exit` (section 15). `lg1-entry.desktop` and `n42-exit.desktop` call it with each. Closing the app ends the session. The login screen remembers the last session chosen, and the automatic login uses it. Starting it by itself at boot is part of H3.
 
-1. One-time setup on Debian: install Openbox and put the two files in place (copy them from the repo with AnyDesk, or create them with a text editor):
+1. One-time setup on Debian: install Openbox and put the three files in place (copy them from the repo with AnyDesk, or create them with a text editor). The last line removes the single **LG1 Kiosk** session of earlier versions:
 
    ```bash
    sudo apt install -y openbox
    mkdir -p ~/kiosk && cp ~/Downloads/start.sh ~/kiosk/start.sh && chmod +x ~/kiosk/start.sh
-   sudo cp ~/Downloads/lg1-kiosk.desktop /usr/share/xsessions/lg1-kiosk.desktop
+   sudo cp ~/Downloads/lg1-entry.desktop ~/Downloads/n42-exit.desktop /usr/share/xsessions/
+   sudo rm -f /usr/share/xsessions/lg1-kiosk.desktop
    ```
 
-2. Do it on site, not through AnyDesk (the remote view may drop when the session changes). Log out of GNOME (top-right menu, Power Off / Log Out, Log Out). On the login screen click the user, then the gear icon at the bottom right, choose **LG1 Kiosk**, and enter the password.
+2. Do it on site, not through AnyDesk (the remote view may drop when the session changes). Log out of GNOME (top-right menu, Power Off / Log Out, Log Out). On the login screen click the user, then the gear icon at the bottom right, choose **LG1 Entry** or **N42 Exit**, and enter the password.
 
-3. Check: the screen is 1600x900; Entry covers the whole screen from the top-left corner with no top bar; the plate keyboard, the phone keypad and the result panel open and close full screen; Pull Ticket prints (with the printer queue fixed, section 12); a scanned QR reaches the app. Entry's output goes to `~/lg1/entry/kiosk-session.txt` and its log to `~/lg1/entry/logs/`. Each session start adds a `screen <output>: <mode>` line to `kiosk-session.txt`, which must say `1600x900_60.00`; `xrandr` run later from GNOME shows GNOME's own resolution, not the kiosk session's.
+3. Check, for LG1 Entry: the screen is 1600x900; Entry covers the whole screen from the top-left corner with no top bar; the plate keyboard, the phone keypad and the result panel open and close full screen; Pull Ticket prints (with the printer queue fixed, section 12); a scanned QR reaches the app. Entry's output goes to `~/lg1/entry/kiosk-session.txt` and its log to `~/lg1/entry/logs/`. Each session start adds a `screen <output>: <mode>` line to `kiosk-session.txt`, which must say `1600x900_60.00`; `xrandr` run later from GNOME shows GNOME's own resolution, not the kiosk session's. For N42 Exit the same, with Exit, its folder `~/lg1/exit` and the card checks of section 15.
 
-4. To leave: Alt+F4 on Entry ends the session and shows the login screen; pick **GNOME** with the gear icon to get the normal desktop back. If the screen hangs, press Ctrl+Alt+F3, log in on the text console and run `sudo systemctl restart gdm3`, which returns to the login screen.
+4. To leave: Alt+F4 on the app ends the session and shows the login screen; pick **GNOME** with the gear icon to get the normal desktop back. If the screen hangs, press Ctrl+Alt+F3, log in on the text console and run `sudo systemctl restart gdm3`, which returns to the login screen.
 
 ## 15. Verizon terminal in the Exit app (task I7)
 
@@ -397,7 +398,7 @@ The kiosk drives the Verizon terminal from the Exit app itself, with the driver 
 
 4. Moving a kiosk that ran the Windows build: close the batch on the Windows build first (or let its 23:59 close run), or copy `verizon-reference.txt` and `verizon-last-settle.txt` from the Windows Exit folder into `~/lg1/data/`. Without the reference file the driver silently starts a new counter from the clock, and the terminal rejects a reference that is still in its open batch.
 
-5. Start Parso (section 12), then Exit: `cd ~/lg1/exit && MONO_WINFORMS_XIM_STYLE=disabled mono --debug AA.Pango.App.exe 2>&1 | tee exit-verizon.txt`, or the kiosk session with `APP_DIR=$HOME/lg1/exit` (section 14). Exit's log must show `Verizon/ECR automatic settle is on, scheduled for 23:59`.
+5. Start Parso (section 12), then Exit: `cd ~/lg1/exit && MONO_WINFORMS_XIM_STYLE=disabled mono --debug AA.Pango.App.exe 2>&1 | tee exit-verizon.txt`, or the **N42 Exit** kiosk session (section 14). Exit's log must show `Verizon/ECR automatic settle is on, scheduled for 23:59`.
 
 6. Tests (task I8). Real cards are charged; refund them on the terminal. After each one, run `grep -h -E 'Verizon/ECR|Verizon-|provider receipt|PostChargePlateResult|PRINTER|ERROR|FATAL' ~/lg1/exit/logs/*.log | tail -30`:
 

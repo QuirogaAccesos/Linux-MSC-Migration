@@ -1,7 +1,7 @@
 #!/bin/bash
-# LG1 kiosk session: screen, Parso (Linux Controller) and the kiosk app, without the GNOME desktop.
-# APP_DIR is $HOME/lg1/entry or $HOME/lg1/exit. Closing the app (Alt+F4) ends the session and returns to the login screen.
-APP_DIR=$HOME/lg1/entry
+# Kiosk session: screen, Parso (Linux Controller) and the kiosk app, without the GNOME desktop.
+# The argument is the app: entry (LG1, the default) or exit (N42). Closing the app (Alt+F4) ends the session and returns to the login screen.
+APP_DIR=$HOME/lg1/${1:-entry}
 
 # The screen's output (HDMI-1, HDMI-2, ...) depends on the port it is plugged into
 OUT=$(xrandr | awk '/ connected primary/{print $1; exit}')
