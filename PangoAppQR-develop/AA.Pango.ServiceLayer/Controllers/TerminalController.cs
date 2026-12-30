@@ -2281,7 +2281,7 @@ namespace AA.Pango.ServiceLayer.Controllers
 
                         try
                         {
-                            if ((bool)!_readerSerialPort?.IsOpen)
+                            if (_readerSerialPort != null && !_readerSerialPort.IsOpen)
                             {
                                 _readerSerialPort.Dispose();
 
